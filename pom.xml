@@ -13,6 +13,14 @@
     <packaging>pom</packaging>
     <name>Numou Queue Management</name>
     <description>Reusable queue lifecycle and ordering capability; adapters and deployment topology are composed separately.</description>
+    <repositories>
+        <repository>
+            <id>github</id>
+            <name>Numou GitHub Packages</name>
+            <url>https://maven.pkg.github.com/andalus-ai/numu</url>
+        </repository>
+    </repositories>
+
     <modules>
         <module>queue-domain</module>
         <module>queue-spi</module>
