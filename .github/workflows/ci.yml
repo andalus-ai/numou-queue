@@ -35,7 +35,7 @@ jobs:
           server-password: GITHUB_TOKEN
 
       - name: Verify reactor and PostgreSQL integration tests
-        run: mvn --batch-mode --no-transfer-progress --errors verify
+        run: mvn --settings .mvn/settings.xml --batch-mode --no-transfer-progress --errors verify
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
