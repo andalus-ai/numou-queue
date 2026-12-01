@@ -31,7 +31,7 @@ Configure Maven credentials for the `github` server id (for example, `GITHUB_ACT
 `GITHUB_TOKEN`) before building:
 
 ```bash
-mvn --batch-mode --no-transfer-progress verify
+mvn --settings .mvn/settings.xml --batch-mode --no-transfer-progress verify
 ```
 
 The PostgreSQL adapter integration tests start PostgreSQL 16 through Testcontainers and verify
