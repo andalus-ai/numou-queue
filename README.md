@@ -1,0 +1,50 @@
+# Numou Queue Management
+
+Reusable, tenant-aware queue lifecycle capability for appointments, service counters, support
+visits, operational work queues, and other source-owned work items. Queue owns queue membership,
+ordering, assignment/serving lifecycle, audit, idempotency, and its durable outbox; it does not
+own the lifecycle of the source record being queued.
+
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `queue-domain` | Framework-neutral queue and entry model |
+| `queue-spi` | Repository, transaction, outbox, and operational-health ports |
+| `queue-application` | Tenant-scoped command and dispatch orchestration |
+| `queue-postgres-adapter` | PostgreSQL persistence, Flyway migrations, and Quarkus integration tests |
+
+## Build requirements
+
+- Java 21 or newer (Quarkus 4 baseline).
+- Maven 3.9+.
+- Docker available to run PostgreSQL Testcontainers integration tests.
+- Access to the Numou GitHub Maven Packages feed for the shared `numou-parent` and
+  `numou-foundation` artifacts.
+
+The repository inherits build conventions and the Quarkus platform BOM from
+`tech.kayys.numou:numou-parent:0.1.0-SNAPSHOT`. The shared parent currently pins Quarkus
+4.0.1. The root POM intentionally has no filesystem-relative parent path, so this capability
+can be cloned and built independently of the Numou monorepo.
+
+Configure Maven credentials for the `github` server id (for example, `GITHUB_ACTOR` and
+`GITHUB_TOKEN`) before building:
+
+```bash
+mvn --settings .mvn/settings.xml --batch-mode --no-transfer-progress verify
+```
+
+The PostgreSQL adapter integration tests start PostgreSQL 16 through Testcontainers and verify
+real database behavior. Do not skip these tests when evaluating a release candidate.
+
+## Tenant and reliability boundaries
+
+- Tenant identity must come from an authenticated execution context, never an untrusted request
+  field. PostgreSQL RLS supplements explicit tenant predicates.
+- Queue state, audit, outbox, and idempotency outcomes are committed atomically.
+- Outbox claims use leases and fencing tokens; acknowledgement and retry must be constrained by
+  the current, unexpired lease.
+- Delivery is at-least-once. Consumers must be idempotent.
+- Dead-letter replay is an explicit audited operation, not an automatic reset.
+
+See [PostgreSQL adapter contract](queue-postgres-adapter/README.md) for storage-specific guarantees.

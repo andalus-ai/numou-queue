@@ -5,14 +5,22 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>tech.kayys.numou</groupId>
-        <artifactId>numou-framework</artifactId>
+        <artifactId>numou-parent</artifactId>
         <version>0.1.0-SNAPSHOT</version>
-        <relativePath>../core/framework/pom.xml</relativePath>
+        <relativePath/>
     </parent>
     <artifactId>numou-queue-management</artifactId>
     <packaging>pom</packaging>
     <name>Numou Queue Management</name>
     <description>Reusable queue lifecycle and ordering capability; adapters and deployment topology are composed separately.</description>
+    <repositories>
+        <repository>
+            <id>github</id>
+            <name>Numou GitHub Packages</name>
+            <url>https://maven.pkg.github.com/andalus-ai/numu</url>
+        </repository>
+    </repositories>
+
     <modules>
         <module>queue-domain</module>
         <module>queue-spi</module>
