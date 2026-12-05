@@ -10,6 +10,7 @@ import java.util.Objects;
  * The persistence adapter must enforce one active assignment per agent and counter.
  */
 public final class QueueServiceAssignment {
+    private final QueueServiceAssignmentId id;
     private final TenantId tenantId;
     private final QueueId queueId;
     private final ServiceCounterId counterId;
@@ -17,8 +18,9 @@ public final class QueueServiceAssignment {
     private final Instant assignedAt;
     private Instant releasedAt;
 
-    private QueueServiceAssignment(TenantId tenantId, QueueId queueId, ServiceCounterId counterId,
+    private QueueServiceAssignment(QueueServiceAssignmentId id, TenantId tenantId, QueueId queueId, ServiceCounterId counterId,
                                    ServiceAgentId agentId, Instant assignedAt, Instant releasedAt) {
+        this.id = Objects.requireNonNull(id, "id must not be null");
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
         this.queueId = Objects.requireNonNull(queueId, "queueId must not be null");
         this.counterId = Objects.requireNonNull(counterId, "counterId must not be null");
@@ -40,14 +42,14 @@ public final class QueueServiceAssignment {
             throw new IllegalArgumentException("Counter and agent must belong to the same tenant");
         }
         agent.markBusy();
-        return new QueueServiceAssignment(counter.tenantId(), counter.queueId(), counter.id(),
+        return new QueueServiceAssignment(QueueServiceAssignmentId.generate(), counter.tenantId(), counter.queueId(), counter.id(),
                 agent.id(), now, null);
     }
 
-    public static QueueServiceAssignment reconstitute(TenantId tenantId, QueueId queueId,
+    public static QueueServiceAssignment reconstitute(QueueServiceAssignmentId id, TenantId tenantId, QueueId queueId,
                                                        ServiceCounterId counterId, ServiceAgentId agentId,
                                                        Instant assignedAt, Instant releasedAt) {
-        return new QueueServiceAssignment(tenantId, queueId, counterId, agentId, assignedAt, releasedAt);
+        return new QueueServiceAssignment(id, tenantId, queueId, counterId, agentId, assignedAt, releasedAt);
     }
 
     public void release(ServiceAgent agent, Instant now) {
@@ -63,6 +65,7 @@ public final class QueueServiceAssignment {
         releasedAt = now;
     }
 
+    public QueueServiceAssignmentId id() { return id; }
     public TenantId tenantId() { return tenantId; }
     public QueueId queueId() { return queueId; }
     public ServiceCounterId counterId() { return counterId; }
