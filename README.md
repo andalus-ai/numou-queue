@@ -48,3 +48,28 @@ real database behavior. Do not skip these tests when evaluating a release candid
 - Dead-letter replay is an explicit audited operation, not an automatic reset.
 
 See [PostgreSQL adapter contract](queue-postgres-adapter/README.md) for storage-specific guarantees.
+
+## M6: service counters and agent assignment
+
+The M6 foundation introduces queue-owned operational projections without taking ownership
+of workforce records:
+
+- `ServiceCounter` models an open/closed counter scoped to one tenant and queue.
+- `ServiceAgent` models queue-facing availability (available, busy, on break, offline)
+  and refers to the workforce identity through an opaque external reference.
+- `QueueServiceAssignment` records a time-bounded counter/agent assignment with a stable ID.
+- `QueueServiceAssignmentService` performs tenant-scoped, idempotent assign/release commands
+  through the existing state + audit + outbox transaction boundary.
+- Migration V4 adds tenant-scoped tables, foreign keys, RLS policies, history indexes, and
+  partial unique indexes that prevent an agent or counter from having more than one active
+  assignment.
+
+The PostgreSQL adapter must implement `QueueServiceOperationsPort` using tenant-scoped row
+locks for the counter, agent, and assignment. The partial unique indexes remain the final
+concurrency guard. Counter/agent writes, assignment history, audit, outbox, and idempotency
+must commit atomically through `QueueCommandTransactionPort`.
+
+Queue assignment does not automatically call or complete a queue entry. A subsequent M6
+integration step will connect an active counter assignment to atomic `claimNext`, call,
+serve, complete, and no-show operations, and implement the PostgreSQL adapter for the new
+operations port.
