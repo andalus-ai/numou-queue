@@ -35,6 +35,7 @@ public final class QueueServiceAssignment {
         Objects.requireNonNull(agent, "agent must not be null");
         if (!counter.isOpen()) throw new IllegalStateException("Cannot assign an agent to a closed counter");
         if (!agent.canBeAssigned()) throw new IllegalStateException("Agent is not available for assignment");
+        Objects.requireNonNull(now, "now must not be null");
         if (!counter.tenantId().equals(agent.tenantId())) {
             throw new IllegalArgumentException("Counter and agent must belong to the same tenant");
         }
