@@ -64,12 +64,13 @@ of workforce records:
   partial unique indexes that prevent an agent or counter from having more than one active
   assignment.
 
-The PostgreSQL adapter must implement `QueueServiceOperationsPort` using tenant-scoped row
-locks for the counter, agent, and assignment. The partial unique indexes remain the final
-concurrency guard. Counter/agent writes, assignment history, audit, outbox, and idempotency
-must commit atomically through `QueueCommandTransactionPort`.
+The PostgreSQL adapter implements `QueueServiceOperationsPort` with tenant-qualified
+`SELECT ... FOR UPDATE` reads and transaction-local tenant RLS context. The partial unique
+indexes remain the final concurrency guard. Counter/agent writes, assignment history, audit,
+outbox, and idempotency must commit atomically through `QueueCommandTransactionPort`.
+Quarkus/PostgreSQL integration tests cover assignment persistence, agent availability, release,
+and retained assignment history.
 
-Queue assignment does not automatically call or complete a queue entry. A subsequent M6
-integration step will connect an active counter assignment to atomic `claimNext`, call,
-serve, complete, and no-show operations, and implement the PostgreSQL adapter for the new
-operations port.
+Queue assignment does not yet automatically call or complete a queue entry. The next M6
+integration step will connect an active counter assignment to atomic `claimNext`, call, serve,
+complete, and no-show operations.
