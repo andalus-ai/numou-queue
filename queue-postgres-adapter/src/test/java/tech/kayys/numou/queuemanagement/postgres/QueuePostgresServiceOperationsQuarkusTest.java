@@ -107,6 +107,7 @@ class QueuePostgresServiceOperationsQuarkusTest {
                 TENANT, queueId, assignment.id(), "agent-" + agentId.value(), start);
         assertEquals(waiting.id(), called.id());
         assertEquals(QueueEntryStatus.CALLED, called.status());
+        assertTrue(operations.hasActiveServiceEntries(TENANT, assignment.id()));
 
         QueueEntry serving = queueRepository.findEntryForServiceAssignment(
                 TENANT, queueId, waiting.id(), assignment.id()).orElseThrow();
@@ -122,6 +123,7 @@ class QueuePostgresServiceOperationsQuarkusTest {
                 TENANT, queueId, waiting.id()).orElseThrow().status());
         assertTrue(queueRepository.findEntryForServiceAssignment(
                 TENANT, queueId, waiting.id(), assignment.id()).isPresent());
+        assertFalse(operations.hasActiveServiceEntries(TENANT, assignment.id()));
     }
 
     @Test
