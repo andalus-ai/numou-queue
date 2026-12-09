@@ -74,6 +74,70 @@ public final class QueueCommandService {
         });
     }
 
+
+    /**
+     * Claims the next waiting-service entry through a currently active counter/agent
+     * assignment. The repository performs the assignment validation and entry claim
+     * atomically; the outer command transaction persists audit, outbox and idempotency.
+     */
+    public QueueEntry claimNextForServiceAssignment(QueueCommandContext context, QueueId queueId,
+            tech.kayys.numou.queuemanagement.domain.QueueServiceAssignmentId assignmentId) {
+        Objects.requireNonNull(context, "context must not be null");
+        Objects.requireNonNull(queueId, "queueId must not be null");
+        Objects.requireNonNull(assignmentId, "assignmentId must not be null");
+        String scope = "queue.entry.claim-next-assigned";
+        return transactions.execute(context, scope,
+                QueueRequestFingerprint.sha256(scope, queueId.value().toString(),
+                        assignmentId.value().toString()), () -> {
+            QueueDefinition queue = requireQueue(context, queueId);
+            if (queue.profile() != QueueProfile.WAITING_SERVICE) {
+                throw new IllegalStateException("Assigned service claims require a WAITING_SERVICE queue");
+            }
+            QueueEntry entry = Objects.requireNonNull(queues.claimNextForServiceAssignment(
+                    context.tenantId(), queueId, assignmentId, context.actorId(), context.occurredAt()),
+                    "claimNextForServiceAssignment must return the persisted claimed entry");
+            return result(context, queueId, entry, "QueueEntryCalledAtCounter", "ENTRY_CALLED_AT_COUNTER");
+        });
+    }
+
+    /**
+     * Performs serving lifecycle transitions only for the assignment that claimed the
+     * entry. This prevents a different counter/agent from completing or no-showing it.
+     */
+    public QueueEntry transitionForServiceAssignment(QueueCommandContext context, QueueId queueId,
+            QueueEntryId entryId,
+            tech.kayys.numou.queuemanagement.domain.QueueServiceAssignmentId assignmentId,
+            QueueEntryAction action) {
+        Objects.requireNonNull(context, "context must not be null");
+        Objects.requireNonNull(queueId, "queueId must not be null");
+        Objects.requireNonNull(entryId, "entryId must not be null");
+        Objects.requireNonNull(assignmentId, "assignmentId must not be null");
+        Objects.requireNonNull(action, "action must not be null");
+        if (action != QueueEntryAction.START_SERVING && action != QueueEntryAction.COMPLETE_SERVICE
+                && action != QueueEntryAction.MARK_NO_SHOW && action != QueueEntryAction.REQUEUE) {
+            throw new IllegalArgumentException("Action is not part of the assigned service lifecycle: " + action);
+        }
+        String scope = "queue.entry.assigned-transition." + action.name();
+        return transactions.execute(context, scope,
+                QueueRequestFingerprint.sha256(scope, queueId.value().toString(),
+                        entryId.value().toString(), assignmentId.value().toString()), () -> {
+            QueueEntry entry = queues.findEntryForServiceAssignment(
+                    context.tenantId(), queueId, entryId, assignmentId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Queue entry is not owned by this active service assignment"));
+            switch (action) {
+                case START_SERVING -> entry.startServing(context.occurredAt());
+                case COMPLETE_SERVICE -> entry.complete(context.occurredAt());
+                case MARK_NO_SHOW -> entry.markNoShow(context.occurredAt());
+                case REQUEUE -> entry.requeue(context.occurredAt());
+                default -> throw new IllegalArgumentException("Unsupported assigned service action");
+            }
+            queues.saveEntry(entry);
+            return result(context, queueId, entry, "QueueEntryServiceStatusChanged",
+                    "ENTRY_SERVICE_" + action.name());
+        });
+    }
+
     public QueueEntry transition(QueueCommandContext context, QueueId queueId,
                                  QueueEntryId entryId, QueueEntryAction action) {
         Objects.requireNonNull(context, "context must not be null");
