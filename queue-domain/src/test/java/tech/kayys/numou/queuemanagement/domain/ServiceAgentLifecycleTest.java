@@ -20,7 +20,7 @@ class ServiceAgentLifecycleTest {
 
         agent.goOffline();
         assertThat(agent.status()).isEqualTo(ServiceAgentStatus.OFFLINE);
-        assertThatIllegalStateException().isThrownBy(agent::rename);
+        assertThatIllegalStateException().isThrownBy(() -> agent.rename("Changed"));
         agent.goOnline();
         assertThat(agent.status()).isEqualTo(ServiceAgentStatus.AVAILABLE);
     }
