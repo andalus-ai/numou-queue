@@ -113,6 +113,26 @@ public class QueuePostgresServiceOperationsAdapter implements QueueServiceOperat
                         + "AND released_at IS NULL", tenantId, agentId.value());
     }
 
+
+    @Override
+    @Transactional
+    public boolean hasActiveServiceEntries(TenantId tenantId, QueueServiceAssignmentId assignmentId) {
+        String sql = "SELECT 1 FROM queue_entry WHERE tenant_id = ? AND service_assignment_id = ? "
+                + "AND status IN ('CALLED', 'SERVING') LIMIT 1";
+        try (Connection c = dataSource.getConnection()) {
+            setTenant(c, tenantId);
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setObject(1, tenantId.value());
+                ps.setObject(2, assignmentId.value());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        } catch (SQLException e) {
+            throw failure("check active service entries", e);
+        }
+    }
+
     @Override
     @Transactional
     public void saveAgent(ServiceAgent agent) {
