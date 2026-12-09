@@ -135,6 +135,28 @@ public class QueuePostgresServiceOperationsAdapter implements QueueServiceOperat
 
     @Override
     @Transactional
+    public void saveCounter(ServiceCounter counter) {
+        String sql = "UPDATE queue_service_counter SET display_name = ?, status = ?, "
+                + "updated_at = CURRENT_TIMESTAMP, version = version + 1 "
+                + "WHERE tenant_id = ? AND counter_id = ?";
+        try (Connection c = dataSource.getConnection()) {
+            setTenant(c, counter.tenantId());
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setString(1, counter.displayName());
+                ps.setString(2, counter.status().name());
+                ps.setObject(3, counter.tenantId().value());
+                ps.setObject(4, counter.id().value());
+                if (ps.executeUpdate() != 1) {
+                    throw new IllegalStateException("Service counter was not found in the authenticated tenant");
+                }
+            }
+        } catch (SQLException e) {
+            throw failure("save service counter", e);
+        }
+    }
+
+    @Override
+    @Transactional
     public void saveAgent(ServiceAgent agent) {
         String sql = "UPDATE queue_service_agent SET display_name = ?, status = ?, "
                 + "updated_at = CURRENT_TIMESTAMP, version = version + 1 "
