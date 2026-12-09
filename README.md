@@ -83,3 +83,15 @@ blocked while any entry remains `CALLED` or `SERVING`; completed, no-show, and r
 entries retain the assignment reference as history. The PostgreSQL integration suite exercises
 the assigned claim/serve/complete path and rejects a different assignment's attempt to access
 the entry.
+
+
+## M6-D: counter and agent lifecycle guards
+
+QueueServiceLifecycleService provides tenant-scoped, idempotent, audited lifecycle commands for service counters and agents:
+
+- A counter cannot be closed while it has an active agent assignment. Release the assignment first; assignment release already refuses while a queue entry is CALLED or SERVING.
+- An agent cannot start/end a break or go online/offline while an active counter assignment exists. This avoids availability changes that contradict the assignment projection.
+- Counter and agent rows are loaded with tenant-qualified FOR UPDATE reads before transition. The state update, audit record, outbox event, and idempotency outcome use the existing command transaction boundary.
+- Reopening a counter and returning an agent from break/offline are explicit commands; no silent availability changes are made as a side effect of another operation.
+
+These guards deliberately do not force-release assignments or reassign active work. A future recovery milestone should introduce an explicit, audited handoff/recovery protocol with a fencing token before automated stale-assignment takeover is allowed.
