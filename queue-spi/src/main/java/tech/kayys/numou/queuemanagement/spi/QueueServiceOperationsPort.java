@@ -27,6 +27,11 @@ public interface QueueServiceOperationsPort {
 
     boolean hasActiveAssignmentForAgent(TenantId tenantId, ServiceAgentId agentId);
 
+    /** True while an assignment still owns a CALLED or SERVING entry. */
+    default boolean hasActiveServiceEntries(TenantId tenantId, QueueServiceAssignmentId assignmentId) {
+        throw new UnsupportedOperationException("Active service-entry checks are not supported by this adapter");
+    }
+
     void saveAgent(ServiceAgent agent);
 
     void saveAssignment(QueueServiceAssignment assignment);

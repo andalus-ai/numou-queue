@@ -220,6 +220,87 @@ public class QueuePostgresRepository implements QueueRepositoryPort {
         }
     }
 
+
+    @Override
+    @Transactional
+    public QueueEntry claimNextForServiceAssignment(TenantId tenantId, QueueId queueId,
+            tech.kayys.numou.queuemanagement.domain.QueueServiceAssignmentId assignmentId,
+            String actorId, Instant now) {
+        String sql = "WITH eligible_assignment AS ("
+                + "SELECT a.tenant_id, a.assignment_id FROM queue_service_assignment a "
+                + "JOIN queue_service_counter c ON c.tenant_id = a.tenant_id AND c.counter_id = a.counter_id "
+                + "JOIN queue_service_agent ag ON ag.tenant_id = a.tenant_id AND ag.agent_id = a.agent_id "
+                + "WHERE a.tenant_id = ? AND a.queue_id = ? AND a.assignment_id = ? "
+                + "AND a.released_at IS NULL AND c.status = 'OPEN' AND ag.status = 'BUSY' "
+                + "FOR UPDATE OF a, c, ag), candidate AS ("
+                + "SELECT e.tenant_id, e.queue_id, e.entry_id, ea.assignment_id "
+                + "FROM queue_entry e JOIN queue_definition qd "
+                + "ON qd.tenant_id = e.tenant_id AND qd.queue_id = e.queue_id "
+                + "JOIN eligible_assignment ea ON ea.tenant_id = e.tenant_id "
+                + "WHERE e.tenant_id = ? AND e.queue_id = ? AND e.status = 'WAITING' "
+                + "AND e.profile = 'WAITING_SERVICE' AND qd.status = 'ACTIVE' "
+                + "ORDER BY CASE WHEN qd.ordering_policy = 'PRIORITY_THEN_ARRIVAL' THEN e.priority END DESC, "
+                + "e.entered_at, e.entry_id LIMIT 1 FOR UPDATE OF e SKIP LOCKED) "
+                + "UPDATE queue_entry e SET status = 'CALLED', called_at = ?, "
+                + "call_count = e.call_count + 1, updated_at = ?, "
+                + "service_assignment_id = c.assignment_id, version = e.version + 1 "
+                + "FROM candidate c WHERE e.tenant_id = c.tenant_id AND e.queue_id = c.queue_id "
+                + "AND e.entry_id = c.entry_id RETURNING e.tenant_id, e.queue_id, e.entry_id, "
+                + "e.profile, e.source_capability, e.source_resource_type, e.source_resource_id, "
+                + "e.priority, e.status, e.entered_at, e.updated_at, e.called_at, "
+                + "e.serving_started_at, e.completed_at, e.call_count";
+        try (Connection connection = dataSource.getConnection()) {
+            setTenant(connection, tenantId);
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setObject(1, tenantId.value());
+                statement.setObject(2, queueId.value());
+                statement.setObject(3, assignmentId.value());
+                statement.setObject(4, tenantId.value());
+                statement.setObject(5, queueId.value());
+                statement.setTimestamp(6, Timestamp.from(now));
+                statement.setTimestamp(7, Timestamp.from(now));
+                try (ResultSet rs = statement.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new IllegalStateException(
+                                "No eligible waiting entry or active service assignment is available");
+                    }
+                    return mapEntry(rs);
+                }
+            }
+        } catch (SQLException e) {
+            throw persistenceFailure("claim next entry for service assignment", e);
+        }
+    }
+
+    @Override
+    @Transactional
+    public Optional<QueueEntry> findEntryForServiceAssignment(TenantId tenantId, QueueId queueId,
+            QueueEntryId entryId,
+            tech.kayys.numou.queuemanagement.domain.QueueServiceAssignmentId assignmentId) {
+        String sql = "SELECT tenant_id, queue_id, entry_id, profile, source_capability, "
+                + "source_resource_type, source_resource_id, priority, status, entered_at, updated_at, "
+                + "called_at, serving_started_at, completed_at, call_count FROM queue_entry "
+                + "WHERE tenant_id = ? AND queue_id = ? AND entry_id = ? "
+                + "AND service_assignment_id = ? AND EXISTS (SELECT 1 FROM queue_service_assignment a "
+                + "WHERE a.tenant_id = queue_entry.tenant_id AND a.assignment_id = queue_entry.service_assignment_id "
+                + "AND a.released_at IS NULL) FOR UPDATE";
+        try (Connection connection = dataSource.getConnection()) {
+            setTenant(connection, tenantId);
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setObject(1, tenantId.value());
+                statement.setObject(2, queueId.value());
+                statement.setObject(3, entryId.value());
+                statement.setObject(4, assignmentId.value());
+                try (ResultSet rs = statement.executeQuery()) {
+                    if (!rs.next()) return Optional.empty();
+                    return Optional.of(mapEntry(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw persistenceFailure("find entry for service assignment", e);
+        }
+    }
+
     private static void setTenant(Connection connection, TenantId tenantId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT set_config('numou.tenant_id', ?, true)")) {

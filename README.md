@@ -71,6 +71,15 @@ outbox, and idempotency must commit atomically through `QueueCommandTransactionP
 Quarkus/PostgreSQL integration tests cover assignment persistence, agent availability, release,
 and retained assignment history.
 
-Queue assignment does not yet automatically call or complete a queue entry. The next M6
-integration step will connect an active counter assignment to atomic `claimNext`, call, serve,
-complete, and no-show operations.
+Migration V5 adds an optional `service_assignment_id` reference to queue entries. An assigned
+counter can claim the next eligible waiting-service entry only while its assignment is active,
+its counter is open, and its agent remains busy. The claim and assignment binding are performed
+in one PostgreSQL statement using row locks and `SKIP LOCKED`.
+
+The application service exposes assigned claim and assigned transition commands for
+`START_SERVING`, `COMPLETE_SERVICE`, `MARK_NO_SHOW`, and `REQUEUE`. Entry transitions are
+tenant-scoped and restricted to the assignment that called the entry. Assignment release is
+blocked while any entry remains `CALLED` or `SERVING`; completed, no-show, and requeued
+entries retain the assignment reference as history. The PostgreSQL integration suite exercises
+the assigned claim/serve/complete path and rejects a different assignment's attempt to access
+the entry.

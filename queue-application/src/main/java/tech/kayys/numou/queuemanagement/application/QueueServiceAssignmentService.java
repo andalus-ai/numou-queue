@@ -71,6 +71,9 @@ public final class QueueServiceAssignmentService {
             if (!context.tenantId().equals(assignment.tenantId())) {
                 throw new IllegalArgumentException("Assignment is outside the authenticated tenant");
             }
+            if (operations.hasActiveServiceEntries(context.tenantId(), assignmentId)) {
+                throw new IllegalStateException("Cannot release an assignment while an entry is called or being served");
+            }
             ServiceAgent agent = operations.findAgentForUpdate(context.tenantId(), assignment.agentId())
                     .orElseThrow(() -> new IllegalStateException("Assigned service agent not found"));
             assignment.release(agent, context.occurredAt());
