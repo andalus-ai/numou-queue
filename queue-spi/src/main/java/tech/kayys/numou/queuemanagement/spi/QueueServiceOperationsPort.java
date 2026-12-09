@@ -32,6 +32,8 @@ public interface QueueServiceOperationsPort {
         throw new UnsupportedOperationException("Active service-entry checks are not supported by this adapter");
     }
 
+    void saveCounter(ServiceCounter counter);
+
     void saveAgent(ServiceAgent agent);
 
     void saveAssignment(QueueServiceAssignment assignment);
