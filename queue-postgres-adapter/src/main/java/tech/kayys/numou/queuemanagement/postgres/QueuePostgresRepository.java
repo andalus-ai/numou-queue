@@ -281,7 +281,9 @@ public class QueuePostgresRepository implements QueueRepositoryPort {
                 + "source_resource_type, source_resource_id, priority, status, entered_at, updated_at, "
                 + "called_at, serving_started_at, completed_at, call_count FROM queue_entry "
                 + "WHERE tenant_id = ? AND queue_id = ? AND entry_id = ? "
-                + "AND service_assignment_id = ? FOR UPDATE";
+                + "AND service_assignment_id = ? AND EXISTS (SELECT 1 FROM queue_service_assignment a "
+                + "WHERE a.tenant_id = queue_entry.tenant_id AND a.assignment_id = queue_entry.service_assignment_id "
+                + "AND a.released_at IS NULL) FOR UPDATE";
         try (Connection connection = dataSource.getConnection()) {
             setTenant(connection, tenantId);
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
