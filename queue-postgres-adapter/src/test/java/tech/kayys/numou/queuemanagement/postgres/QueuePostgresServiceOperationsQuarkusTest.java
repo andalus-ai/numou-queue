@@ -25,6 +25,7 @@ class QueuePostgresServiceOperationsQuarkusTest {
 
     @Inject AgroalDataSource dataSource;
     @Inject QueuePostgresServiceOperationsAdapter operations;
+    @Inject QueuePostgresRepository queueRepository;
 
     @Test
     @Transactional
@@ -77,6 +78,79 @@ class QueuePostgresServiceOperationsQuarkusTest {
         QueueServiceAssignment history = operations.findAssignmentForUpdate(TENANT, assignment.id()).orElseThrow();
         assertFalse(history.isActive());
         assertEquals(assignedAt.plusSeconds(300), history.releasedAt());
+    }
+
+
+    @Test
+    @Transactional
+    void assignedCounterClaimsAndOwnsTheServingLifecycle() throws Exception {
+        UUID queueUuid = UUID.randomUUID();
+        QueueId queueId = QueueId.of(queueUuid);
+        ServiceCounterId counterId = ServiceCounterId.generate();
+        ServiceAgentId agentId = ServiceAgentId.generate();
+        seedQueueCounterAndAgent(queueUuid, counterId, agentId);
+
+        ServiceCounter counter = operations.findCounterForUpdate(TENANT, counterId).orElseThrow();
+        ServiceAgent agent = operations.findAgentForUpdate(TENANT, agentId).orElseThrow();
+        Instant start = Instant.parse("2026-12-09T05:00:00Z");
+        QueueServiceAssignment assignment = QueueServiceAssignment.assign(counter, agent, start);
+        operations.saveAgent(agent);
+        operations.saveAssignment(assignment);
+
+        QueueDefinition queue = queueRepository.findQueue(TENANT, queueId).orElseThrow();
+        QueueEntry waiting = QueueEntry.join(QueueEntryId.generate(), queue,
+                new QueueSourceReference("appointments", "visit", "visit-" + UUID.randomUUID()),
+                20, start.minusSeconds(60));
+        queueRepository.saveEntry(waiting);
+
+        QueueEntry called = queueRepository.claimNextForServiceAssignment(
+                TENANT, queueId, assignment.id(), "agent-" + agentId.value(), start);
+        assertEquals(waiting.id(), called.id());
+        assertEquals(QueueEntryStatus.CALLED, called.status());
+        assertTrue(operations.hasActiveServiceEntries(TENANT, assignment.id()));
+
+        QueueEntry serving = queueRepository.findEntryForServiceAssignment(
+                TENANT, queueId, waiting.id(), assignment.id()).orElseThrow();
+        serving.startServing(start.plusSeconds(10));
+        queueRepository.saveEntry(serving);
+
+        QueueEntry completed = queueRepository.findEntryForServiceAssignment(
+                TENANT, queueId, waiting.id(), assignment.id()).orElseThrow();
+        completed.complete(start.plusSeconds(180));
+        queueRepository.saveEntry(completed);
+
+        assertEquals(QueueEntryStatus.COMPLETED, queueRepository.findEntry(
+                TENANT, queueId, waiting.id()).orElseThrow().status());
+        assertTrue(queueRepository.findEntryForServiceAssignment(
+                TENANT, queueId, waiting.id(), assignment.id()).isPresent());
+        assertFalse(operations.hasActiveServiceEntries(TENANT, assignment.id()));
+    }
+
+    @Test
+    @Transactional
+    void differentAssignmentCannotLoadAnEntryCalledAtAnotherCounter() throws Exception {
+        UUID queueUuid = UUID.randomUUID();
+        QueueId queueId = QueueId.of(queueUuid);
+        ServiceCounterId counterId = ServiceCounterId.generate();
+        ServiceAgentId agentId = ServiceAgentId.generate();
+        seedQueueCounterAndAgent(queueUuid, counterId, agentId);
+
+        ServiceCounter counter = operations.findCounterForUpdate(TENANT, counterId).orElseThrow();
+        ServiceAgent agent = operations.findAgentForUpdate(TENANT, agentId).orElseThrow();
+        Instant now = Instant.parse("2026-12-09T06:00:00Z");
+        QueueServiceAssignment assignment = QueueServiceAssignment.assign(counter, agent, now);
+        operations.saveAgent(agent);
+        operations.saveAssignment(assignment);
+
+        QueueDefinition queue = queueRepository.findQueue(TENANT, queueId).orElseThrow();
+        QueueEntry waiting = QueueEntry.join(QueueEntryId.generate(), queue,
+                new QueueSourceReference("appointments", "visit", "visit-" + UUID.randomUUID()),
+                0, now.minusSeconds(10));
+        queueRepository.saveEntry(waiting);
+        queueRepository.claimNextForServiceAssignment(TENANT, queueId, assignment.id(), "agent", now);
+
+        assertTrue(queueRepository.findEntryForServiceAssignment(TENANT, queueId, waiting.id(),
+                QueueServiceAssignmentId.generate()).isEmpty());
     }
 
     private void seedQueueCounterAndAgent(UUID queueId, ServiceCounterId counterId,
